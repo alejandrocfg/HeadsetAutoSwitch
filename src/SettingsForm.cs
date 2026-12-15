@@ -10,6 +10,7 @@ namespace HeadsetAutoSwitch
         private readonly ComboBox receiver = Selector();
         private readonly ComboBox onOutput = Selector();
         private readonly ComboBox offOutput = Selector();
+        private readonly ComboBox chargingOutput = Selector();
         private readonly CheckBox enabled = new CheckBox { Text = "Enable automatic switching", AutoSize = true };
         private readonly CheckBox startup = new CheckBox { Text = "Start at Windows login (current user)", AutoSize = true };
         private readonly Label status = new Label { AutoSize = true, MaximumSize = new Size(700, 0) };
@@ -50,8 +51,8 @@ namespace HeadsetAutoSwitch
             Icon = appIcon;
             Font = new Font("Segoe UI", 9F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(760, 580);
-            MinimumSize = new Size(700, 610);
+            ClientSize = new Size(760, 680);
+            MinimumSize = new Size(700, 700);
             StartPosition = FormStartPosition.CenterScreen;
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 1, RowCount = 0, AutoScroll = true };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -78,6 +79,10 @@ namespace HeadsetAutoSwitch
             Add(layout, onOutput);
             Add(layout, new Label { Text = "Playback output when headset is OFF", AutoSize = true });
             Add(layout, offOutput);
+            Add(layout, new Label { Text = "Playback output when headset is charging over USB (optional)", AutoSize = true });
+            Add(layout, chargingOutput);
+            Add(layout, new Label { AutoSize = true, MaximumSize = new Size(700, 0), ForeColor = SystemColors.GrayText,
+                Text = "Plug the headset in by USB, click Refresh devices, then pick its wired output here. While that output is active it takes priority." });
             Add(layout, deviceIds);
             Add(layout, enabled);
             Add(layout, startup);
@@ -94,11 +99,12 @@ namespace HeadsetAutoSwitch
             refresh.Click += (sender, args) => RefreshDevices();
             close.Click += (sender, args) => Close();
             enabled.Checked = settings.Enabled;
-            receiver.Enabled = onOutput.Enabled = offOutput.Enabled = enabled.Enabled = startup.Enabled = !readOnly;
+            receiver.Enabled = onOutput.Enabled = offOutput.Enabled = chargingOutput.Enabled = enabled.Enabled = startup.Enabled = !readOnly;
             RefreshDevices();
             receiver.SelectedIndexChanged += (sender, args) => SaveSettings();
             onOutput.SelectedIndexChanged += (sender, args) => SaveSettings();
             offOutput.SelectedIndexChanged += (sender, args) => SaveSettings();
+            chargingOutput.SelectedIndexChanged += (sender, args) => SaveSettings();
             enabled.CheckedChanged += (sender, args) => SaveSettings();
             startup.CheckedChanged += (sender, args) => SaveSettings();
         }
@@ -138,6 +144,7 @@ namespace HeadsetAutoSwitch
             string receiverId = useSaved || receiver.Items.Count == 0 ? saved.ReceiverPath : SelectedId(receiver);
             string onId = useSaved || onOutput.Items.Count == 0 ? saved.OnEndpointId : SelectedId(onOutput);
             string offId = useSaved || offOutput.Items.Count == 0 ? saved.OffEndpointId : SelectedId(offOutput);
+            string chargingId = useSaved || chargingOutput.Items.Count == 0 ? saved.ChargingEndpointId : SelectedId(chargingOutput);
             try
             {
                 List<HidDevice> devices = enumerateReceivers();
@@ -157,6 +164,9 @@ namespace HeadsetAutoSwitch
                 Populate(receiver, receivers, receiverId, "Saved receiver (disconnected) - waiting for reconnect");
                 Populate(onOutput, new List<Choice>(outputs), onId, "Saved ON output (unavailable)");
                 Populate(offOutput, new List<Choice>(outputs), offId, "Saved OFF output (unavailable)");
+                var chargingChoices = new List<Choice> { new Choice { Id = "", Label = "Not used" } };
+                chargingChoices.AddRange(outputs);
+                Populate(chargingOutput, chargingChoices, chargingId ?? "", "Saved charging output (unplugged)");
                 startup.Checked = savedStartup = StartupRegistration.IsEnabled(executable);
             }
             catch (Exception ex)
@@ -170,7 +180,8 @@ namespace HeadsetAutoSwitch
         private void ShowIds()
         {
             if (!refreshing)
-                deviceIds.Text = "ON ID: " + SelectedId(onOutput) + Environment.NewLine + "OFF ID: " + SelectedId(offOutput);
+                deviceIds.Text = "ON ID: " + SelectedId(onOutput) + Environment.NewLine + "OFF ID: " + SelectedId(offOutput) +
+                    Environment.NewLine + "Charging ID: " + SelectedId(chargingOutput);
         }
 
         private void SaveSettings()
@@ -179,7 +190,8 @@ namespace HeadsetAutoSwitch
             ShowIds();
             var choice = receiver.SelectedItem as Choice;
             var settings = new AppSettings { Enabled = enabled.Checked, ReceiverPath = SelectedId(receiver),
-                OnEndpointId = SelectedId(onOutput), OffEndpointId = SelectedId(offOutput), LearnedProfiles = saved.LearnedProfiles };
+                OnEndpointId = SelectedId(onOutput), OffEndpointId = SelectedId(offOutput),
+                ChargingEndpointId = SelectedId(chargingOutput), LearnedProfiles = saved.LearnedProfiles };
             string error = settings.Validate();
             if (settings.Enabled && choice != null && !choice.Allowed)
                 error = "This receiver has no profile. Use Discover / add a headset, or choose an added receiver.";
@@ -209,6 +221,7 @@ namespace HeadsetAutoSwitch
                 SelectId(receiver, saved.ReceiverPath);
                 SelectId(onOutput, saved.OnEndpointId);
                 SelectId(offOutput, saved.OffEndpointId);
+                SelectId(chargingOutput, saved.ChargingEndpointId ?? "");
                 enabled.Checked = saved.Enabled;
                 startup.Checked = savedStartup;
             }

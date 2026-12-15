@@ -598,6 +598,23 @@ namespace HeadsetAutoSwitch
                 Assert(loaded.Enabled && loaded.ReceiverPath == settings.ReceiverPath, "receiver and enabled round trip");
                 Assert(loaded.OnEndpointId == settings.OnEndpointId && loaded.OffEndpointId == settings.OffEndpointId,
                     "stable endpoint IDs round trip");
+                Assert(loaded.ChargingEndpointId == "", "charging output optional and absent by default");
+                settings.ChargingEndpointId = settings.OnEndpointId;
+                Assert(settings.Validate() != null, "charging output equal to ON output rejected");
+                settings.ChargingEndpointId = "{0.0.0.00000000}.{charging-id}";
+                Assert(settings.Validate() == null, "distinct charging output accepted");
+                store.Save(settings);
+                Assert(store.Load().ChargingEndpointId == settings.ChargingEndpointId, "charging endpoint ID round trips");
+                var active = new List<string> { settings.OnEndpointId, settings.OffEndpointId };
+                Assert(OutputPolicy.Choose(PowerState.Unknown, settings, active) == null, "unknown power, not charging: no switch");
+                Assert(OutputPolicy.Choose(PowerState.On, settings, active).Key == "on", "on selects ON output");
+                Assert(OutputPolicy.Choose(PowerState.Off, settings, active).Key == "off", "off selects OFF output");
+                active.Add(settings.ChargingEndpointId);
+                OutputChoice charging = OutputPolicy.Choose(PowerState.Off, settings, active);
+                Assert(charging.Key == "charging" && charging.EndpointId == settings.ChargingEndpointId, "active charging output wins");
+                Assert(OutputPolicy.Choose(PowerState.Unknown, settings, active).Key == "charging", "charging works with unknown power");
+                settings.ChargingEndpointId = "";
+                Assert(OutputPolicy.Choose(PowerState.On, settings, active).Key == "on", "no charging output configured: normal switching");
                 settings.Enabled = false;
                 store.Save(settings);
                 Assert(!store.Load().Enabled, "disable persisted");

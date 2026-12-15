@@ -16,11 +16,15 @@ namespace HeadsetAutoSwitch
         [DataMember] public string ReceiverPath = "";
         [DataMember] public string OnEndpointId = "";
         [DataMember] public string OffEndpointId = "";
+        [DataMember(EmitDefaultValue = false)] public string ChargingEndpointId = "";
         [DataMember(EmitDefaultValue = false)] public List<LearnedProfile> LearnedProfiles;
 
         public string Validate()
         {
             if (Version != 1) return "Unsupported settings version.";
+            if (!String.IsNullOrEmpty(ChargingEndpointId) &&
+                (ChargingEndpointId == OnEndpointId || ChargingEndpointId == OffEndpointId))
+                return "Choose a USB charging output that differs from the headset on and off outputs.";
             if (LearnedProfiles != null)
             {
                 if (LearnedProfiles.Count > 32) return "A maximum of 32 learned headset profiles is supported.";

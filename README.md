@@ -122,6 +122,12 @@ Automatic switching and login startup are **off by default**.
 2. Select your desired playback outputs for headset **ON** and **OFF**.
    Names are displayed, but settings store Windows endpoint IDs, not indexes or
    name matches. The game/headphones output and Chat output are separate choices.
+   Optionally also choose an output for **USB charging**: plug the headset in by
+   USB, click **Refresh devices**, and select its wired output. While that
+   output is active it takes priority over ON/OFF, even if power is unknown; when
+   it disappears the app returns to the output for the last known power state.
+   Windows may give the wired output a different ID on another USB port, so
+   reselect it if you change ports.
 3. Stop any previous switcher before enabling this one. Check **Enable automatic
    switching**, and optionally check **Start at Windows login**. Every option is
    saved and applied immediately; no Save button is needed. Invalid changes are
