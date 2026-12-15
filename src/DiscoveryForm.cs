@@ -227,9 +227,10 @@ namespace HeadsetAutoSwitch
                         new List<LearnedProfile>(original.LearnedProfiles);
                     profiles.RemoveAll(p => String.Equals(p.ReceiverPath, candidate.ReceiverPath, StringComparison.OrdinalIgnoreCase));
                     profiles.Add(candidate);
+                    string onId = ((AudioEndpoint)onOutput.SelectedItem).Id, offId = ((AudioEndpoint)offOutput.SelectedItem).Id;
+                    string chargingId = original.ChargingEndpointId == onId || original.ChargingEndpointId == offId ? "" : original.ChargingEndpointId;
                     Result = new AppSettings { Enabled = false, ReceiverPath = candidate.ReceiverPath, LearnedProfiles = profiles,
-                        OnEndpointId = ((AudioEndpoint)onOutput.SelectedItem).Id,
-                        OffEndpointId = ((AudioEndpoint)offOutput.SelectedItem).Id };
+                        OnEndpointId = onId, OffEndpointId = offId, ChargingEndpointId = chargingId };
                     string error = Result.Validate();
                     if (error != null) throw new InvalidOperationException(error);
                     DialogResult = DialogResult.OK;

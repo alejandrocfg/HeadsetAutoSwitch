@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Threading;
@@ -17,7 +18,7 @@ namespace HeadsetAutoSwitch
         private readonly SynchronizationContext ui;
         private readonly Control dispatcher;
         private readonly bool smokeTest;
-        private readonly System.Windows.Forms.Timer retry = new System.Windows.Forms.Timer { Interval = 5000 };
+        private readonly System.Windows.Forms.Timer retry = new System.Windows.Forms.Timer {         Interval = 2000 };
         private readonly System.Windows.Forms.Timer smokeTimer;
         private AppSettings settings;
         private SettingsForm form;
@@ -26,7 +27,7 @@ namespace HeadsetAutoSwitch
         private bool exiting;
         private bool discovering;
         private PowerState state = PowerState.Unknown;
-        private PowerState appliedState = PowerState.Unknown;
+        private string appliedKey;
         private string currentStatus = "Disabled - no monitoring or audio changes.";
         private string lastSwitchError;
 
@@ -112,7 +113,8 @@ namespace HeadsetAutoSwitch
         {
             if (smokeTest || discovering) return;
             var next = new AppSettings { Enabled = !settings.Enabled, ReceiverPath = settings.ReceiverPath,
-                OnEndpointId = settings.OnEndpointId, OffEndpointId = settings.OffEndpointId, LearnedProfiles = settings.LearnedProfiles };
+                OnEndpointId = settings.OnEndpointId, OffEndpointId = settings.OffEndpointId,
+                ChargingEndpointId = settings.ChargingEndpointId, LearnedProfiles = settings.LearnedProfiles };
             string error = next.Validate();
             if (error != null)
             {
@@ -136,7 +138,7 @@ namespace HeadsetAutoSwitch
             {
                 generation++;
                 if (monitor != null) { monitor.Dispose(); monitor = null; }
-                state = appliedState = PowerState.Unknown;
+                state = PowerState.Unknown; appliedKey = null;
                 SetStatus("Discovery open - automatic switching paused. Audio outputs are unchanged.", false);
                 using (var wizard = new DiscoveryForm(settings))
                 {
@@ -159,7 +161,7 @@ namespace HeadsetAutoSwitch
             generation++;
             if (monitor != null) { monitor.Dispose(); monitor = null; }
             settings = next;
-            state = appliedState = PowerState.Unknown;
+            state = PowerState.Unknown; appliedKey = null;
             lastSwitchError = null;
             if (!settings.Enabled || smokeTest)
             {
@@ -173,7 +175,7 @@ namespace HeadsetAutoSwitch
                 {
                     if (exiting || generation != current || !settings.Enabled) return;
                     state = update.State;
-                    if (state == PowerState.Unknown) { appliedState = PowerState.Unknown; lastSwitchError = null; }
+                    if (state == PowerState.Unknown && appliedKey != "charging") { appliedKey = null; lastSwitchError = null; }
                     SetStatus(update.Message, update.Error);
                     ApplyState();
                 }, null), settings.LearnedProfiles);
@@ -181,14 +183,29 @@ namespace HeadsetAutoSwitch
 
         private void ApplyState()
         {
-            if (exiting || smokeTest || discovering || !settings.Enabled || state == PowerState.Unknown || state == appliedState) return;
-            string id = state == PowerState.On ? settings.OnEndpointId : settings.OffEndpointId;
+            if (exiting || smokeTest || discovering || !settings.Enabled) return;
+            OutputChoice choice;
+            try
+            {
+                List<string> active = String.IsNullOrEmpty(settings.ChargingEndpointId) ? null :
+                    AudioDevices.Enumerate().ConvertAll(endpoint => endpoint.Id);
+                choice = OutputPolicy.Choose(state, settings, active);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Cannot check USB charging output: " + ex.Message);
+                choice = OutputPolicy.Choose(state, settings, null);
+            }
+            if (choice == null) { appliedKey = null; return; }
+            if (choice.Key == appliedKey) return;
+            string id = choice.EndpointId;
             try
             {
                 AudioDevices.SetDefault(id);
-                appliedState = state;
+                appliedKey = choice.Key;
                 lastSwitchError = null;
-                string message = "Headset " + (state == PowerState.On ? "on" : "off") + " - selected output applied.";
+                string message = choice.Key == "charging" ? "Headset charging over USB - charging output applied." :
+                    "Headset " + choice.Key + " - selected output applied.";
                 Log.Write(message + " Endpoint: " + id);
                 SetStatus(message, false);
             }
